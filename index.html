@@ -297,6 +297,7 @@ function isDebts(o) { return o && typeof o === 'object' && Array.isArray(o.subje
 
 async function fetchJson(path) {
   const r = await fetch(path, { cache: 'no-cache' });
+  if (r.status === 503) throw new Error('нет интернета');
   if (!r.ok) throw new Error('файл не найден (' + r.status + ')');
   const text = await r.text();
   try { return JSON.parse(text); } catch (e) { throw new Error('файл сломан: ' + e.message); }
@@ -454,9 +455,7 @@ function renderNow(force) {
         ${worksHtml(ns.block)}</div>`;
     }
   }
-  if (!isStandalone()) {
-    html += `<div class="panel small muted" style="margin-top:16px">Чтобы приложение было на экране «Домой»: в Safari нажми «Поделиться» → «На экран Домой».</div>`;
-  }
+  if (!isStandalone()) html += installHintHtml();
   v.innerHTML = html;
 }
 
@@ -581,11 +580,13 @@ function renderSettings() {
       <button class="btn" id="icsOpen" ${SCHEDULE ? '' : 'disabled'}>Добавить в Календарь</button>
       <button class="btn sec" id="icsShare" ${SCHEDULE ? '' : 'disabled'}>Сохранить файл .ics</button>
     </div>
+    <h2>Работа без интернета</h2>
+    <div class="panel small" id="offlineStatus">Проверяю…</div>
     <h2>О приложении</h2>
     <div class="panel small muted">
-      Время считается по Москве. Работает без интернета после первого открытия.
-      ${isStandalone() ? '' : '<br>Чтобы добавить на экран «Домой»: Safari → «Поделиться» → «На экран Домой».'}
+      Время считается по Москве. Открыто ${isStandalone() ? 'как приложение с экрана «Домой»' : 'в браузере, а не как приложение'}.
     </div>`;
+  checkOffline().then(html => { const el = $('#offlineStatus'); if (el) el.innerHTML = html; });
   $('#resetData').onclick = async () => {
     [LS_SCHEDULE, LS_DEBTS, LS_META].forEach(k => localStorage.removeItem(k));
     await loadData(); ui.nowSig = ''; render(); toast('Загруженные файлы забыты');
@@ -615,6 +616,35 @@ function tick() {
 }
 
 function isStandalone() { return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; }
+
+// Подсказка, когда страница открыта в Safari, а не как приложение
+function installHintHtml() {
+  return `<div class="panel small" style="margin-top:16px">
+    <b>Сейчас это открыто в браузере.</b> У приложения на экране «Домой» своя память: файлы и работа без интернета настраиваются уже внутри него.
+    <ol style="margin:8px 0 0;padding-left:20px">
+      <li>Удали старую иконку с экрана «Домой».</li>
+      <li>Открой этот адрес именно в <b>Safari</b>.</li>
+      <li>«Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб‑приложение», он должен быть <b>включён</b>. Нажми «Добавить».</li>
+      <li>Запусти с новой иконки <b>с интернетом</b>, загрузи там файлы. Дальше работает без сети.</li>
+    </ol></div>`;
+}
+
+// Проверка, что приложение сохранено на телефоне для работы без сети
+async function checkOffline() {
+  const ok = s => `<div>✅ ${s}</div>`, bad = s => `<div style="color:var(--red)">⚠ ${s}</div>`;
+  let out = '';
+  if (!('serviceWorker' in navigator) || !window.caches) return bad('Этот браузер не умеет работать без интернета. Открой в Safari.');
+  const ctrl = !!navigator.serviceWorker.controller;
+  let cached = false;
+  try { for (const k of await caches.keys()) { if (await (await caches.open(k)).match('./index.html')) cached = true; } } catch (e) {}
+  out += ctrl && cached ? ok('Приложение сохранено на телефоне, откроется без интернета.')
+                        : bad('Приложение ещё не сохранилось. Открой его с интернетом, подожди пару секунд и закрой‑открой ещё раз.');
+  out += SCHEDULE ? (readLS(LS_SCHEDULE) ? ok('Расписание лежит в памяти приложения.') : bad('Расписание взято с сайта, без интернета его не будет. Загрузи schedule.json кнопкой выше.'))
+                  : bad('Расписание не загружено.');
+  out += DEBTS ? (readLS(LS_DEBTS) ? ok('Долги лежат в памяти приложения.') : bad('Долги взяты с сайта. Загрузи debts.json кнопкой выше.')) : bad('Долги не загружены.');
+  out += isStandalone() ? ok('Открыто как приложение с экрана «Домой».') : bad('Открыто в браузере, а не с экрана «Домой». Память у них разная.');
+  return out;
+}
 
 /* ================= Календарь (.ics) ================= */
 function icsEscape(s) { return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
@@ -754,8 +784,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ui
   render(); tick();
   setInterval(tick, 1000);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    // Когда новый service worker взял управление, обновить вкладку «Ещё» со статусом
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (ui.tab === 'settings') render(); });
   }
+  // Просим iOS не стирать сохранённые данные
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();
 </script>
 </body>
