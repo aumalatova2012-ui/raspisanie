@@ -1,6 +1,6 @@
 // Service worker: приложение открывается из кэша сразу, даже без интернета.
 // При изменении файлов приложения увеличь номер версии, чтобы телефон подтянул новое.
-const VERSION = 'raspisanie-v2';
+const VERSION = 'raspisanie-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
