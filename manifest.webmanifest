@@ -2,6 +2,7 @@
   "name": "Расписание 8В",
   "short_name": "Расписание",
   "lang": "ru",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
