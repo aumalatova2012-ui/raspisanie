@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<meta name="theme-color" content="#f2f3f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Расписание 8В</title>
+<style>
+  :root {
+    --bg: #f2f3f7; --card: #ffffff; --text: #15171c; --muted: #6b7080; --line: #e3e5ec;
+    --lesson: #2f6bff; --consultation: #8b5cf6; --tutor: #16a34a; --travel: #64748b;
+    --meal: #f08c00; --study: #0d9488; --computer: #4f46e5; --event: #db2777;
+    --break: #9aa0ad; --free: #9aa0ad;
+    --meal-bg: #fff4e0; --break-bg: #eef0f4;
+    --red: #e11d48; --red-bg: #ffe4e9; --accent: #2f6bff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #1a1d24; --text: #eef0f5; --muted: #9298a8; --line: #2a2e38;
+      --meal-bg: #33270f; --break-bg: #20232b; --red-bg: #3a1520;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  header.top { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px 6px; }
+  #clock { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #today { color: var(--muted); font-size: 15px; text-align: right; }
+  .testmode { margin: 0 16px 6px; padding: 6px 10px; border-radius: 10px; background: #fff3bf; color: #5c4400; font-size: 13px; }
+  main { padding: 4px 12px calc(84px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 6px 8px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  /* Карточки блоков */
+  .blk { --c: var(--lesson); background: var(--card); border-radius: 16px; padding: 12px 14px; margin-bottom: 8px;
+    border-left: 6px solid var(--c); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .t-lesson { --c: var(--lesson); } .t-consultation { --c: var(--consultation); } .t-tutor { --c: var(--tutor); }
+  .t-travel { --c: var(--travel); } .t-study { --c: var(--study); } .t-computer { --c: var(--computer); }
+  .t-event { --c: var(--event); }
+  .t-meal { --c: var(--meal); background: var(--meal-bg); }
+  .t-break, .t-free { --c: var(--break); background: var(--break-bg); border-left-style: dashed; box-shadow: none; }
+  .t-break .ttl, .t-free .ttl { font-style: italic; color: var(--muted); }
+  .blk.has-work { border-left-color: var(--red); }
+  .kind { font-size: 12px; font-weight: 600; color: var(--c); text-transform: uppercase; letter-spacing: .05em; }
+  .ttl { font-weight: 650; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .work { display: inline-block; margin: 6px 6px 0 0; padding: 3px 9px; border-radius: 8px; background: var(--red); color: #fff; font-size: 13px; font-weight: 600; }
+
+  .hero { padding: 16px 16px 14px; border-left-width: 8px; }
+  .hero .ttl { font-size: 26px; line-height: 1.15; margin-top: 2px; }
+  .hero .meta { font-size: 16px; }
+  .countdown { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 8px; letter-spacing: -.01em; }
+  .caption { font-size: 14px; color: var(--muted); }
+  .nextcard .ttl { font-size: 19px; }
+  .mini { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; border-radius: 12px; }
+  .mini .tm { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 46px; }
+  .mini .ttl { font-weight: 550; font-size: 15px; }
+  .mini .rm { color: var(--muted); font-size: 13px; margin-left: auto; text-align: right; }
+  .row { display: flex; gap: 12px; }
+  .row .tcol { min-width: 50px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); padding-top: 13px; text-align: right; }
+  .row .blk { flex: 1; }
+  .now-mark { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .bell { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .zoom { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: #2d8cff; color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; }
+  .zoomcred { font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+  .panel { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 8px; }
+  .alert { background: var(--red-bg); border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; }
+  .alert b { color: var(--red); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
+  .chip { flex: none; border: 0; background: var(--card); color: var(--text); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 600; }
+  .chip.on { background: var(--accent); color: #fff; }
+
+  /* Долги */
+  details.subj { background: var(--card); border-radius: 16px; margin-bottom: 8px; overflow: hidden; }
+  details.subj summary { list-style: none; padding: 12px 14px; cursor: pointer; }
+  details.subj summary::-webkit-details-marker { display: none; }
+  .prio { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: var(--line); font-size: 13px; font-weight: 700; margin-right: 8px; }
+  .subjname { font-weight: 650; font-size: 17px; }
+  .badges { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { font-size: 12.5px; padding: 3px 8px; border-radius: 8px; background: var(--break-bg); color: var(--text); }
+  .badge.red { background: var(--red); color: #fff; }
+  .badge.warn { background: #fde68a; color: #5c4400; }
+  .topic { border-top: 1px solid var(--line); padding: 10px 14px; }
+  .topic.overdue .tname { color: var(--red); font-weight: 650; }
+  .topic .tmeta { font-size: 13px; color: var(--muted); }
+  .item { font-size: 14px; margin-top: 4px; padding-left: 10px; border-left: 3px solid var(--line); }
+  .st-reworking { border-left-color: var(--meal); } .st-failed { border-left-color: var(--red); }
+  .st-appointed { border-left-color: var(--lesson); } .st-reviewing { border-left-color: var(--study); }
+
+  button.btn, label.btn { display: block; width: 100%; text-align: center; border: 0; border-radius: 12px; padding: 13px; margin-top: 8px;
+    font-size: 16px; font-weight: 600; background: var(--accent); color: #fff; cursor: pointer; font-family: inherit; }
+  button.btn.sec, label.btn.sec { background: var(--break-bg); color: var(--text); }
+  input[type=file] { display: none; }
+  .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #15171c; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: 90%; z-index: 9; }
+
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: color-mix(in srgb, var(--card) 88%, transparent);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--line);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  nav.tabs button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px 0; font-family: inherit; }
+  nav.tabs button .ic { display: block; font-size: 21px; line-height: 1.2; }
+  nav.tabs button.on { color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="top"><div id="clock">--:--</div><div id="today"></div></header>
+<div id="testmode"></div>
+<main id="view"></main>
+<nav class="tabs">
+  <button data-tab="now" class="on"><span class="ic">⏱</span>Сейчас</button>
+  <button data-tab="day"><span class="ic">📅</span>День</button>
+  <button data-tab="debts"><span class="ic">📚</span>Долги</button>
+  <button data-tab="works"><span class="ic">📝</span>Работы</button>
+  <button data-tab="settings"><span class="ic">⚙️</span>Ещё</button>
+</nav>
+<input type="file" id="fileInput" accept=".json,application/json" multiple>
+
+<script>
+'use strict';
+
+/* ================= Константы ================= */
+const MSK_OFFSET_MIN = 180;            // Москва: UTC+3 круглый год
+const SCHOOL_YEAR_END = '2027-05-31';  // до какой даты повторять события в календаре
+const LS_SCHEDULE = 'raspisanie.schedule';
+const LS_DEBTS = 'raspisanie.debts';
+const LS_META = 'raspisanie.meta';
+const DAY_NAMES = ['', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+const DAY_SHORT = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const TYPE_LABEL = {
+  lesson: 'Урок', consultation: 'Консультация', tutor: 'Репетитор', travel: 'Дорога', meal: 'Еда',
+  study: 'Платформа', computer: 'Компьютер', event: 'Событие', break: 'Перемена', free: 'Свободное время'
+};
+const STATUS_LABEL = { reworking: 'на доработке', failed: 'не зачтено', reviewing: 'на проверке', appointed: 'не сдано', approved: 'зачтено' };
+const DEFAULT_NOTIFY_TYPES = ['lesson', 'consultation', 'tutor', 'event', 'travel', 'work'];
+
+let SCHEDULE = null, DEBTS = null;
+let LOAD_ERRORS = [];
+let DATA_SOURCE = { schedule: '', debts: '' };
+const ui = { tab: 'now', dayOffset: 0, nowSig: '' };
+
+/* ================= Время (Москва) ================= */
+// Для проверки можно открыть страницу с ?now=2026-12-07T16:40 (время московское)
+function parseTestNow() {
+  const p = new URLSearchParams(location.search).get('now');
+  if (!p) return null;
+  const m = p.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return null;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - MSK_OFFSET_MIN * 60000;
+}
+const TEST_BASE = parseTestNow();
+const PAGE_START = Date.now();
+function nowMs() { return TEST_BASE === null ? Date.now() : TEST_BASE + (Date.now() - PAGE_START); }
+
+// day — номер дня от 1970-01-01 по Москве, sec/min — от начала московских суток
+function moscow(ms) {
+  const local = ms + MSK_OFFSET_MIN * 60000;
+  const day = Math.floor(local / 86400000);
+  const sec = Math.floor((local - day * 86400000) / 1000);
+  return { day, sec, min: Math.floor(sec / 60) };
+}
+function dayDate(day) { return new Date(day * 86400000); }
+function dayKey(day) { return dayDate(day).toISOString().slice(0, 10); }
+function keyToDay(key) { const [y, m, d] = key.split('-').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); }
+function dow(day) { const w = dayDate(day).getUTCDay(); return w === 0 ? 7 : w; }
+function dayTitle(day) { const d = dayDate(day); return DAY_NAMES[dow(day)].toLowerCase() + ', ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
+function dayShort(day) { const d = dayDate(day); return DAY_SHORT[dow(day)] + ' ' + d.getUTCDate(); }
+function parseHM(s) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+function fmtHM(min) { min = ((min % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+function fmtRange(b) { return fmtHM(b.s) + '–' + fmtHM(b.e); }
+function fmtLeft(sec) {
+  if (sec < 0) sec = 0;
+  if (sec >= 86400) { const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600); return d + ' д ' + h + ' ч'; }
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+  return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+}
+function relDays(n) {
+  if (n === 0) return 'сегодня'; if (n === 1) return 'завтра'; if (n === -1) return 'вчера';
+  const a = Math.abs(n), w = (a % 10 === 1 && a % 100 !== 11) ? 'день' : (a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 10 || a % 100 >= 20)) ? 'дня' : 'дней';
+  return n > 0 ? 'через ' + a + ' ' + w : a + ' ' + w + ' назад';
+}
+function fmtDateKey(key) { const d = dayDate(keyToDay(key)); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
+
+/* ================= Общая логика расписания ================= */
+// Работы на сегодня для урока: название урока совпадает с предметом в works[дата]
+function worksFor(block, worksOfDay) {
+  if (block.type !== 'lesson' || !worksOfDay) return [];
+  const names = String(block.title || '').split(/\s+или\s+/i).map(s => s.trim().toLowerCase());
+  const out = [];
+  for (const subj of Object.keys(worksOfDay)) {
+    if (names.includes(subj.toLowerCase())) {
+      for (const w of [].concat(worksOfDay[subj])) out.push({ subject: subj, title: String(w) });
+    }
+  }
+  return out;
+}
+
+// Блоки дня: specialDates[дата] заменяет обычный день; между блоками вставляются перемены и окна
+function getDayBlocks(day) {
+  if (!SCHEDULE) return [];
+  const key = dayKey(day);
+  const special = SCHEDULE.specialDates && SCHEDULE.specialDates[key];
+  const wd = SCHEDULE.week && SCHEDULE.week[String(dow(day))];
+  const src = Array.isArray(special) ? special : (wd && Array.isArray(wd.blocks) ? wd.blocks : []);
+  const worksOfDay = (SCHEDULE.works && SCHEDULE.works[key]) || null;
+  const real = src
+    .map(b => ({ ...b, s: parseHM(b.start), e: parseHM(b.end), day }))
+    .filter(b => b.s !== null && b.e !== null)
+    .sort((a, b) => a.s - b.s)
+    .map(b => ({ ...b, works: worksFor(b, worksOfDay) }));
+  const out = [];
+  let prevEnd = null;
+  for (const b of real) {
+    if (prevEnd !== null) {
+      const gap = b.s - prevEnd;
+      if (gap >= 5) {
+        const isBreak = gap <= 20;
+        out.push({ type: isBreak ? 'break' : 'free', title: isBreak ? 'Перемена' : 'Свободное время',
+          s: prevEnd, e: b.s, start: fmtHM(prevEnd), end: fmtHM(b.s), synthetic: true, works: [], day });
+      }
+    }
+    out.push(b);
+    prevEnd = prevEnd === null ? b.e : Math.max(prevEnd, b.e);
+  }
+  return out;
+}
+function getAlternatives(day) {
+  const key = dayKey(day);
+  if (SCHEDULE && SCHEDULE.specialDates && SCHEDULE.specialDates[key]) return [];
+  const wd = SCHEDULE && SCHEDULE.week && SCHEDULE.week[String(dow(day))];
+  return (wd && Array.isArray(wd.alternatives) ? wd.alternatives : [])
+    .map(b => ({ ...b, s: parseHM(b.start), e: parseHM(b.end), works: [], day })).filter(b => b.s !== null);
+}
+// Текущий блок (включая перемены и окна). alternatives не учитываются.
+function getCurrent(day, min, blocks) {
+  blocks = blocks || getDayBlocks(day);
+  return blocks.find(b => b.s <= min && min < b.e) || null;
+}
+// Следующий настоящий блок, который ещё не начался
+function getNext(day, min, blocks) {
+  blocks = blocks || getDayBlocks(day);
+  return blocks.find(b => !b.synthetic && b.s > min) || null;
+}
+// Ближайший следующий день, где есть уроки, и первый урок в нём
+function nextStudyDay(fromDay) {
+  for (let d = fromDay + 1; d <= fromDay + 21; d++) {
+    const first = getDayBlocks(d).find(b => b.type === 'lesson');
+    if (first) return { day: d, block: first };
+  }
+  return null;
+}
+function notifyRules() {
+  const r = (SCHEDULE && SCHEDULE.rules) || {};
+  return { before: Number.isFinite(r.notifyMinutesBefore) ? r.notifyMinutesBefore : 20,
+           types: Array.isArray(r.notifyTypes) ? r.notifyTypes : DEFAULT_NOTIFY_TYPES };
+}
+// Во сколько уходит напоминание (в минутах от начала суток) или null
+function notifyAt(b) {
+  if (!b || b.synthetic) return null;
+  const n = notifyRules();
+  return n.types.includes(b.type) ? b.s - n.before : null;
+}
+function tutorFor(b) {
+  if (!b || !b.link || !SCHEDULE || !Array.isArray(SCHEDULE.tutors)) return null;
+  return SCHEDULE.tutors.find(t => t.key === b.link) || null;
+}
+// Для проверок из консоли: summary('2026-12-07', '16:40')
+function summary(key, hm) {
+  const day = keyToDay(key), min = parseHM(hm), blocks = getDayBlocks(day);
+  const cur = getCurrent(day, min, blocks), nxt = getNext(day, min, blocks);
+  const at = notifyAt(nxt);
+  return { current: cur ? cur.title + ' ' + fmtRange(cur) : null,
+           next: nxt ? nxt.title + ' ' + fmtRange(nxt) : null,
+           notifyNextAt: at === null ? null : fmtHM(at) };
+}
+
+/* ================= Загрузка данных ================= */
+function readLS(key) {
+  try { const t = localStorage.getItem(key); return t ? JSON.parse(t) : null; } catch (e) { return null; }
+}
+function isSchedule(o) { return o && typeof o === 'object' && o.week && typeof o.week === 'object'; }
+function isDebts(o) { return o && typeof o === 'object' && Array.isArray(o.subjects); }
+
+async function fetchJson(path) {
+  const r = await fetch(path, { cache: 'no-cache' });
+  if (!r.ok) throw new Error('файл не найден (' + r.status + ')');
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { throw new Error('файл сломан: ' + e.message); }
+}
+
+async function loadData() {
+  LOAD_ERRORS = [];
+  const meta = readLS(LS_META) || {};
+  const s = readLS(LS_SCHEDULE), d = readLS(LS_DEBTS);
+  SCHEDULE = isSchedule(s) ? s : null;
+  DEBTS = isDebts(d) ? d : null;
+  DATA_SOURCE.schedule = SCHEDULE ? 'загружено с телефона ' + (meta.schedule || '') : '';
+  DATA_SOURCE.debts = DEBTS ? 'загружено с телефона ' + (meta.debts || '') : '';
+  if (!SCHEDULE) {
+    try {
+      const j = await fetchJson('data/schedule.json');
+      if (!isSchedule(j)) throw new Error('в файле нет раздела week');
+      SCHEDULE = j; DATA_SOURCE.schedule = 'файл data/schedule.json рядом с приложением';
+    } catch (e) { LOAD_ERRORS.push('schedule.json: ' + e.message); }
+  }
+  if (!DEBTS) {
+    try {
+      const j = await fetchJson('data/debts.json');
+      if (!isDebts(j)) throw new Error('в файле нет раздела subjects');
+      DEBTS = j; DATA_SOURCE.debts = 'файл data/debts.json рядом с приложением';
+    } catch (e) { LOAD_ERRORS.push('debts.json: ' + e.message); }
+  }
+}
+
+async function importFiles(files) {
+  const done = [], bad = [];
+  const meta = readLS(LS_META) || {};
+  const stamp = new Date(nowMs() + MSK_OFFSET_MIN * 60000).toISOString().slice(0, 16).replace('T', ' ');
+  for (const f of files) {
+    try {
+      const j = JSON.parse(await f.text());
+      if (isSchedule(j)) { localStorage.setItem(LS_SCHEDULE, JSON.stringify(j)); meta.schedule = stamp; done.push('расписание'); }
+      else if (isDebts(j)) { localStorage.setItem(LS_DEBTS, JSON.stringify(j)); meta.debts = stamp; done.push('долги'); }
+      else bad.push(f.name + ' (непонятный формат)');
+    } catch (e) { bad.push(f.name + ' (файл сломан)'); }
+  }
+  localStorage.setItem(LS_META, JSON.stringify(meta));
+  await loadData();
+  ui.nowSig = '';
+  render();
+  toast((done.length ? 'Загружено: ' + done.join(', ') + '. ' : '') + (bad.length ? 'Не получилось: ' + bad.join(', ') : ''));
+}
+
+/* ================= Отрисовка ================= */
+const $ = s => document.querySelector(s);
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(msg) {
+  if (!msg) return;
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+function worksHtml(b) { return (b.works || []).map(w => `<span class="work">⚠ ${esc(w.title)}</span>`).join(''); }
+function zoomHtml(b) {
+  const t = tutorFor(b);
+  if (!t || !t.zoom) return '';
+  const cred = [t.meetingId ? 'ID ' + esc(t.meetingId) : '', t.passcode ? 'код ' + esc(t.passcode) : ''].filter(Boolean).join(' · ');
+  return `<div><a class="zoom" href="${esc(t.zoom)}" target="_blank" rel="noopener">Открыть Zoom</a></div>` +
+         (cred ? `<div class="zoomcred">${cred}</div>` : '');
+}
+function metaLine(b, withTime) {
+  return [withTime ? fmtRange(b) : '', b.room, b.teacher].filter(Boolean).map(esc).join(' · ');
+}
+function kindLabel(b) { return TYPE_LABEL[b.type] || b.type || ''; }
+function cls(b) { return 'blk t-' + esc(b.type) + ((b.works && b.works.length) ? ' has-work' : ''); }
+
+function heroCard(b, caption, left) {
+  return `<div class="${cls(b)} hero">
+    <div class="kind">${esc(kindLabel(b))}</div>
+    <div class="ttl">${esc(b.title)}</div>
+    <div class="meta">${metaLine(b, true)}</div>
+    ${worksHtml(b)}
+    <div class="countdown" id="countdown">${esc(left)}</div>
+    <div class="caption" id="caption">${esc(caption)}</div>
+    ${zoomHtml(b)}
+    ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
+  </div>`;
+}
+function nextCard(b) {
+  return `<div class="${cls(b)} nextcard">
+    <div class="kind">Дальше · ${esc(kindLabel(b))}</div>
+    <div class="ttl">${esc(b.title)}</div>
+    <div class="meta">${[ 'в ' + fmtHM(b.s), b.room, b.teacher].filter(Boolean).map(esc).join(' · ')}</div>
+    ${worksHtml(b)}${zoomHtml(b)}
+  </div>`;
+}
+function miniCard(b) {
+  return `<div class="${cls(b)} mini"><span class="tm">${fmtHM(b.s)}</span><span class="ttl">${esc(b.title)}${(b.works && b.works.length) ? ' <b style="color:var(--red)">⚠</b>' : ''}</span><span class="rm">${esc(b.room || '')}</span></div>`;
+}
+
+function noDataHtml() {
+  return `<div class="panel">
+    <div class="ttl" style="font-size:19px">Нет расписания</div>
+    <p class="muted">Приложение не нашло файл <b>schedule.json</b> или он сломан. Загрузи его из «Файлов» на телефоне (iCloud Drive, «Загрузки» и т. п.). Можно выбрать сразу оба файла: schedule.json и debts.json.</p>
+    ${LOAD_ERRORS.length ? `<p class="small muted">${LOAD_ERRORS.map(esc).join('<br>')}</p>` : ''}
+    <label class="btn" for="fileInput">Выбрать файлы</label>
+  </div>`;
+}
+
+function renderNow(force) {
+  const v = $('#view');
+  if (!SCHEDULE) { if (force) v.innerHTML = noDataHtml(); return; }
+  const t = moscow(nowMs());
+  const blocks = getDayBlocks(t.day);
+  const cur = getCurrent(t.day, t.min, blocks);
+  const nxt = getNext(t.day, t.min, blocks);
+
+  let hero = null, mode = '', caption = '', target = 0, heroBlocks = blocks;
+  if (cur && !cur.synthetic) {
+    hero = cur; mode = 'current'; target = cur.e * 60; caption = 'до конца, в ' + fmtHM(cur.e);
+  } else if (nxt) {
+    hero = nxt; mode = 'upcoming'; target = nxt.s * 60;
+    caption = (cur ? cur.title + ' · ' : '') + 'начнётся в ' + fmtHM(nxt.s);
+  } else {
+    const ns = nextStudyDay(t.day);
+    if (ns) {
+      hero = ns.block; mode = 'nextday'; heroBlocks = getDayBlocks(ns.day);
+      target = (ns.day - t.day) * 86400 + ns.block.s * 60;
+      caption = 'Уроки на сегодня всё. Следующий учебный день: ' + dayTitle(ns.day) + ', начало в ' + fmtHM(ns.block.s);
+    }
+  }
+  const sig = [t.day, t.min, hero ? hero.s + hero.title : '', mode].join('|');
+  if (!force && sig === ui.nowSig) {
+    // Обновляем только таймер, чтобы не дёргать страницу
+    const cd = $('#countdown'); if (cd) cd.textContent = fmtLeft(target - t.sec);
+    return;
+  }
+  ui.nowSig = sig;
+
+  let html = '';
+  const todayWorks = (SCHEDULE.works && SCHEDULE.works[dayKey(t.day)]) || null;
+  if (todayWorks) {
+    html += `<div class="alert"><b>Сегодня работы:</b><br>${Object.keys(todayWorks).map(s => esc(s) + ': ' + [].concat(todayWorks[s]).map(esc).join(', ')).join('<br>')}</div>`;
+  }
+  if (!hero) {
+    html += `<div class="panel muted">На ближайшие три недели в расписании нет блоков.</div>`;
+  } else {
+    const label = mode === 'current' ? 'Сейчас' : mode === 'upcoming' ? 'Следующее' : 'Следующий учебный день';
+    html += `<h2>${label}</h2>` + heroCard(hero, caption, fmtLeft(target - t.sec));
+    const real = heroBlocks.filter(b => !b.synthetic);
+    const idx = real.indexOf(hero);
+    const after = idx >= 0 ? real.slice(idx + 1) : [];
+    if (after[0]) html += nextCard(after[0]);
+    if (after.length > 1) html += '<h2>Потом</h2>' + after.slice(1, 4).map(miniCard).join('');
+    // Если уроки сегодня кончились, но ещё идут другие блоки, подсказываем завтрашний день
+    if (mode !== 'nextday' && !blocks.some(b => b.type === 'lesson' && b.e > t.min)) {
+      const ns = nextStudyDay(t.day);
+      if (ns) html += `<h2>Следующий учебный день</h2><div class="panel"><div class="ttl">${esc(dayTitle(ns.day))}</div>
+        <div class="meta">первый урок в ${fmtHM(ns.block.s)}: ${esc(ns.block.title)}${ns.block.room ? ', ' + esc(ns.block.room) : ''}</div>
+        ${worksHtml(ns.block)}</div>`;
+    }
+  }
+  if (!isStandalone()) {
+    html += `<div class="panel small muted" style="margin-top:16px">Чтобы приложение было на экране «Домой»: в Safari нажми «Поделиться» → «На экран Домой».</div>`;
+  }
+  v.innerHTML = html;
+}
+
+function renderDay() {
+  const v = $('#view');
+  if (!SCHEDULE) { v.innerHTML = noDataHtml(); return; }
+  const t = moscow(nowMs());
+  const day = t.day + ui.dayOffset;
+  let chips = '';
+  for (let i = 0; i < 7; i++) {
+    const d = t.day + i;
+    chips += `<button class="chip ${i === ui.dayOffset ? 'on' : ''}" data-off="${i}">${i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : dayShort(d)}</button>`;
+  }
+  const blocks = getDayBlocks(day);
+  const cur = ui.dayOffset === 0 ? getCurrent(day, t.min, blocks) : null;
+  let html = `<div class="chips">${chips}</div><h2>${esc(dayTitle(day))}</h2>`;
+  const works = SCHEDULE.works && SCHEDULE.works[dayKey(day)];
+  if (works) html += `<div class="alert"><b>Работы:</b><br>${Object.keys(works).map(s => esc(s) + ': ' + [].concat(works[s]).map(esc).join(', ')).join('<br>')}</div>`;
+  if (SCHEDULE.specialDates && SCHEDULE.specialDates[dayKey(day)]) html += `<div class="panel small">В этот день особое расписание, обычный день недели заменён.</div>`;
+  if (!blocks.length) html += `<div class="panel muted">На этот день ничего нет.</div>`;
+  for (const b of blocks) {
+    const at = notifyAt(b);
+    html += `<div class="row"><div class="tcol">${fmtHM(b.s)}</div>
+      <div class="${cls(b)}${b === cur ? ' now-mark' : ''}">
+        <div class="kind">${esc(kindLabel(b))}${b === cur ? ' · сейчас' : ''}</div>
+        <div class="ttl">${esc(b.title)}</div>
+        <div class="meta">${metaLine(b, true)}</div>
+        ${worksHtml(b)}${zoomHtml(b)}
+        ${b.note && !b.synthetic ? `<div class="note">${esc(b.note)}</div>` : ''}
+        ${at !== null ? `<div class="bell">🔔 напоминание в ${fmtHM(at)}</div>` : ''}
+      </div></div>`;
+  }
+  const alts = getAlternatives(day);
+  if (alts.length) {
+    html += `<h2>Запасные варианты (не в плане)</h2>`;
+    for (const b of alts) {
+      html += `<div class="${cls(b)}"><div class="kind">${esc(kindLabel(b))}</div><div class="ttl">${esc(b.title)}</div>
+        <div class="meta">${metaLine(b, true)}</div>${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}</div>`;
+    }
+  }
+  v.innerHTML = html;
+}
+
+function renderDebts() {
+  const v = $('#view');
+  if (!DEBTS) {
+    v.innerHTML = `<div class="panel"><div class="ttl">Нет файла долгов</div><p class="muted">Не найден или сломан <b>debts.json</b>. Загрузи его в разделе «Ещё».</p>
+      <label class="btn" for="fileInput">Выбрать файл</label></div>`;
+    return;
+  }
+  const today = moscow(nowMs()).day;
+  const subjects = DEBTS.subjects.slice().sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
+  const snap = DEBTS.meta && DEBTS.meta.snapshot;
+  let html = `<h2>Долги на платформе${snap ? ' · данные от ' + esc(fmtDateKey(snap)) : ''}</h2>`;
+  if (DEBTS.meta && DEBTS.meta.priorityRule) html += `<div class="panel small muted">${esc(DEBTS.meta.priorityRule)}</div>`;
+  for (const s of subjects) {
+    const topics = Array.isArray(s.topics) ? s.topics : [];
+    let rew = 0, fail = 0, over = 0;
+    for (const tp of topics) {
+      if (tp.overdue) over++;
+      for (const it of (tp.items || [])) { if (it.status === 'reworking') rew++; if (it.status === 'failed') fail++; }
+    }
+    const future = topics.filter(tp => tp.overdue === false && tp.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
+    const nd = future[0];
+    let badges = '';
+    if (rew) badges += `<span class="badge warn">доработки: ${rew}</span>`;
+    if (fail) badges += `<span class="badge red">не зачтено: ${fail}</span>`;
+    if (over) badges += `<span class="badge red">просрочено тем: ${over}</span>`;
+    if (nd) badges += `<span class="badge">ближайший дедлайн: ${esc(fmtDateKey(nd.deadline))}, ${relDays(keyToDay(nd.deadline) - today)}</span>`;
+    let body = '';
+    for (const tp of topics) {
+      const items = (tp.items || []).map(it => `<div class="item st-${esc(it.status)}">${esc(it.title)} <span class="muted">· ${esc(it.level || '')} · ${esc(STATUS_LABEL[it.status] || it.status)}</span></div>`).join('');
+      const done = tp.done2 ? 'сделано 2.0: ' + tp.done2 : tp.done3 ? 'сделано 3.0: ' + tp.done3 : '';
+      body += `<div class="topic ${tp.overdue ? 'overdue' : ''}">
+        <div class="tname">${tp.overdue ? '⛔ ' : ''}${esc(tp.topic)}</div>
+        <div class="tmeta">дедлайн ${esc(tp.deadline ? fmtDateKey(tp.deadline) : '—')}${tp.extra ? ', доп. срок ' + esc(fmtDateKey(tp.extra)) : ''}${done ? ' · ' + esc(done) : ''}</div>
+        ${items}</div>`;
+    }
+    if (s.note) body += `<div class="topic small muted">${esc(s.note)}</div>`;
+    html += `<details class="subj"><summary>
+      <span class="prio">${esc(s.priority ?? '')}</span><span class="subjname">${esc(s.subject)}</span>
+      <div class="small muted" style="margin-left:32px">${esc(s.teacher || '')}</div>
+      <div class="badges" style="margin-left:32px">${badges || '<span class="badge">нет долгов</span>'}</div>
+    </summary>${body}</details>`;
+  }
+  v.innerHTML = html;
+}
+
+function renderWorks() {
+  const v = $('#view');
+  if (!SCHEDULE) { v.innerHTML = noDataHtml(); return; }
+  const today = moscow(nowMs()).day, todayKey = dayKey(today);
+  const keys = Object.keys(SCHEDULE.works || {}).filter(k => k >= todayKey).sort();
+  let html = '<h2>Проверочные, диагностики, подтверждения</h2>';
+  if (!keys.length) html += '<div class="panel muted">Впереди работ нет.</div>';
+  for (const k of keys) {
+    const d = keyToDay(k), w = SCHEDULE.works[k], soon = d - today <= 1;
+    html += `<div class="panel" ${soon ? 'style="outline:2px solid var(--red)"' : ''}>
+      <div class="ttl">${esc(DAY_SHORT[dow(d)])}, ${esc(fmtDateKey(k))} <span class="muted small">· ${relDays(d - today)}</span></div>
+      ${Object.keys(w).map(s => `<div class="meta"><b style="color:var(--text)">${esc(s)}:</b> ${[].concat(w[s]).map(esc).join(', ')}</div>`).join('')}
+    </div>`;
+  }
+  v.innerHTML = html;
+}
+
+function renderSettings() {
+  const v = $('#view');
+  const n = notifyRules();
+  v.innerHTML = `
+    <h2>Данные</h2>
+    <div class="panel small">
+      <div><b>Расписание:</b> ${SCHEDULE ? esc(DATA_SOURCE.schedule) : '<span style="color:var(--red)">нет</span>'}</div>
+      <div><b>Долги:</b> ${DEBTS ? esc(DATA_SOURCE.debts) : '<span style="color:var(--red)">нет</span>'}</div>
+      ${LOAD_ERRORS.length ? `<div class="muted" style="margin-top:6px">${LOAD_ERRORS.map(esc).join('<br>')}</div>` : ''}
+      <label class="btn" for="fileInput">Загрузить schedule.json / debts.json</label>
+      <button class="btn sec" id="resetData">Забыть загруженные файлы</button>
+    </div>
+    <h2>Напоминания за ${n.before} минут</h2>
+    <div class="panel small">
+      <p style="margin-top:0">Веб‑приложение на iPhone не умеет само ставить уведомления по времени. Поэтому напоминания кладутся в стандартный «Календарь»: каждый урок, консультация, репетитор и дорога становятся событием с сигналом за ${n.before} минут, у физики в событии ссылка Zoom. Повторяются каждую неделю до ${esc(fmtDateKey(SCHOOL_YEAR_END))}. Работы из списка «Работы» придут напоминанием накануне в 20:00.</p>
+      <p>Лучше заранее создать в «Календаре» отдельный календарь «Школа» и при импорте выбрать его. Когда расписание поменяется, удали этот календарь целиком и импортируй заново.</p>
+      <button class="btn" id="icsOpen" ${SCHEDULE ? '' : 'disabled'}>Добавить в Календарь</button>
+      <button class="btn sec" id="icsShare" ${SCHEDULE ? '' : 'disabled'}>Сохранить файл .ics</button>
+    </div>
+    <h2>О приложении</h2>
+    <div class="panel small muted">
+      Время считается по Москве. Работает без интернета после первого открытия.
+      ${isStandalone() ? '' : '<br>Чтобы добавить на экран «Домой»: Safari → «Поделиться» → «На экран Домой».'}
+    </div>`;
+  $('#resetData').onclick = async () => {
+    [LS_SCHEDULE, LS_DEBTS, LS_META].forEach(k => localStorage.removeItem(k));
+    await loadData(); ui.nowSig = ''; render(); toast('Загруженные файлы забыты');
+  };
+  $('#icsOpen').onclick = () => exportICS(false);
+  $('#icsShare').onclick = () => exportICS(true);
+}
+
+function render() {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  if (ui.tab === 'now') renderNow(true);
+  else if (ui.tab === 'day') renderDay();
+  else if (ui.tab === 'debts') renderDebts();
+  else if (ui.tab === 'works') renderWorks();
+  else renderSettings();
+}
+
+let lastDay = null;
+function tick() {
+  const t = moscow(nowMs());
+  const d = dayDate(t.day);
+  $('#clock').textContent = fmtHM(t.min) + ':' + String(t.sec % 60).padStart(2, '0');
+  $('#today').textContent = DAY_NAMES[dow(t.day)] + ', ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
+  if (lastDay !== null && lastDay !== t.day && ui.tab !== 'now') render();
+  lastDay = t.day;
+  if (ui.tab === 'now') renderNow(false);
+}
+
+function isStandalone() { return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; }
+
+/* ================= Календарь (.ics) ================= */
+function icsEscape(s) { return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+// Строки длиннее 75 байт переносятся (RFC 5545)
+function icsFold(line) {
+  const enc = new TextEncoder();
+  if (enc.encode(line).length <= 75) return line;
+  const parts = []; let cur = '', bytes = 0, limit = 75;
+  for (const ch of line) {
+    const b = enc.encode(ch).length;
+    if (bytes + b > limit) { parts.push(cur); cur = ''; bytes = 0; limit = 74; }
+    cur += ch; bytes += b;
+  }
+  parts.push(cur);
+  return parts.join('\r\n ');
+}
+function icsDate(day) { return dayKey(day).replace(/-/g, ''); }
+function icsLocal(day, min) { return icsDate(day) + 'T' + fmtHM(min).replace(':', '') + '00'; }
+function hashStr(s) { let h = 5381; for (const c of s) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); }
+
+function icsEventLines(b, uid, dtDay, extra) {
+  const n = notifyRules();
+  const t = tutorFor(b);
+  const desc = [b.teacher ? 'Учитель: ' + b.teacher : '', b.note || '',
+    t && t.zoom ? 'Zoom: ' + t.zoom : '', t && t.meetingId ? 'ID: ' + t.meetingId : '', t && t.passcode ? 'Код: ' + t.passcode : '',
+    ...(b.works || []).map(w => 'РАБОТА: ' + w.title)].filter(Boolean).join('\n');
+  const summary = ((b.works && b.works.length) ? '⚠ ' : '') + b.title + ((b.works && b.works.length) ? ' — ' + b.works.map(w => w.title).join(', ') : '');
+  const second = [fmtRange(b), b.room, b.teacher].filter(Boolean).join(', ');
+  const L = ['BEGIN:VEVENT', 'UID:' + uid, 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+    ...(extra || []),
+    'DTSTART;TZID=Europe/Moscow:' + icsLocal(dtDay, b.s),
+    'DTEND;TZID=Europe/Moscow:' + icsLocal(dtDay, b.e),
+    'SUMMARY:' + icsEscape(summary)];
+  if (b.room) L.push('LOCATION:' + icsEscape(b.room));
+  if (desc) L.push('DESCRIPTION:' + icsEscape(desc));
+  if (t && t.zoom) L.push('URL:' + t.zoom);
+  L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT' + n.before + 'M',
+    'DESCRIPTION:' + icsEscape('Через ' + n.before + ' минут: ' + b.title + '\n' + second), 'END:VALARM', 'END:VEVENT');
+  return L;
+}
+
+function buildICS() {
+  const S = SCHEDULE, n = notifyRules();
+  const today = moscow(nowMs()).day, todayKey = dayKey(today);
+  const endDay = keyToDay(SCHOOL_YEAR_END);
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//raspisanie-8v//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:Школа 8В', 'X-WR-TIMEZONE:Europe/Moscow',
+    'BEGIN:VTIMEZONE', 'TZID:Europe/Moscow', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'TZNAME:MSK', 'END:STANDARD', 'END:VTIMEZONE'];
+  const specialKeys = Object.keys(S.specialDates || {}).filter(k => k >= todayKey);
+  const worksKeys = Object.keys(S.works || {}).filter(k => k >= todayKey && k <= SCHOOL_YEAR_END);
+  const untilUtc = icsDate(endDay) + 'T205959Z'; // 23:59:59 по Москве
+
+  // Обычная неделя: повторяющиеся события
+  for (let wd = 1; wd <= 7; wd++) {
+    const w = S.week && S.week[String(wd)];
+    if (!w || !Array.isArray(w.blocks)) continue;
+    const first = today + ((wd - dow(today) + 7) % 7);
+    const blocks = w.blocks.map(b => ({ ...b, s: parseHM(b.start), e: parseHM(b.end), works: [] }))
+      .filter(b => b.s !== null && b.e !== null && n.types.includes(b.type));
+    const exDays = specialKeys.map(keyToDay).filter(d => dow(d) === wd);
+    blocks.forEach((b, i) => {
+      const uid = 'w' + wd + '-' + b.start.replace(':', '') + '-' + hashStr(b.title) + '@raspisanie-8v';
+      const extra = ['RRULE:FREQ=WEEKLY;UNTIL=' + untilUtc];
+      for (const d of exDays) extra.push('EXDATE;TZID=Europe/Moscow:' + icsLocal(d, b.s));
+      L.push(...icsEventLines(b, uid, first, extra));
+      // Даты с работами: отдельное событие‑замена для этого урока
+      for (const k of worksKeys) {
+        const d = keyToDay(k);
+        if (dow(d) !== wd || specialKeys.includes(k)) continue;
+        const ws = worksFor(b, S.works[k]);
+        if (!ws.length) continue;
+        L.push(...icsEventLines({ ...b, works: ws }, uid, d, ['RECURRENCE-ID;TZID=Europe/Moscow:' + icsLocal(d, b.s)]));
+      }
+    });
+  }
+  // Особые даты
+  for (const k of specialKeys) {
+    const d = keyToDay(k);
+    getDayBlocks(d).filter(b => !b.synthetic && n.types.includes(b.type)).forEach(b => {
+      L.push(...icsEventLines(b, 's' + icsDate(d) + '-' + b.start.replace(':', '') + '-' + hashStr(b.title) + '@raspisanie-8v', d));
+    });
+  }
+  // Работы: событие на весь день, напоминание накануне в 20:00
+  if (n.types.includes('work')) {
+    for (const k of worksKeys) {
+      const d = keyToDay(k), w = S.works[k];
+      const text = Object.keys(w).map(s => s + ': ' + [].concat(w[s]).join(', ')).join('\n');
+      L.push('BEGIN:VEVENT', 'UID:work-' + icsDate(d) + '@raspisanie-8v',
+        'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+        'DTSTART;VALUE=DATE:' + icsDate(d), 'DTEND;VALUE=DATE:' + icsDate(d + 1),
+        'SUMMARY:' + icsEscape('📝 ' + Object.keys(w).join(', ')), 'DESCRIPTION:' + icsEscape(text), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT4H', 'DESCRIPTION:' + icsEscape('Завтра: ' + text), 'END:VALARM', 'END:VEVENT');
+    }
+  }
+  L.push('END:VCALENDAR');
+  return L.map(icsFold).join('\r\n') + '\r\n';
+}
+
+async function exportICS(asFile) {
+  if (!SCHEDULE) return;
+  let text;
+  try { text = buildICS(); } catch (e) { toast('Не получилось собрать календарь: ' + e.message); return; }
+  const name = 'raspisanie-8v.ics';
+  const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+  if (asFile) {
+    try {
+      const file = new File([blob], name, { type: 'text/calendar' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Расписание 8В' }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } else {
+    // В Safari переход на файл календаря открывает окно «Добавить все»
+    const url = URL.createObjectURL(blob);
+    location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+}
+
+/* ================= Запуск ================= */
+document.querySelector('nav.tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  ui.tab = b.dataset.tab; ui.nowSig = ''; render(); window.scrollTo(0, 0);
+});
+$('#view').addEventListener('click', e => {
+  const c = e.target.closest('.chip[data-off]'); if (!c) return;
+  ui.dayOffset = +c.dataset.off; renderDay();
+});
+$('#fileInput').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ui.nowSig = ''; render(); } });
+
+(async function start() {
+  if (TEST_BASE !== null) $('#testmode').innerHTML = '<div class="testmode">Режим проверки: время подставлено из адреса (?now=…)</div>';
+  try { await loadData(); } catch (e) { LOAD_ERRORS.push(String(e && e.message || e)); }
+  render(); tick();
+  setInterval(tick, 1000);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
