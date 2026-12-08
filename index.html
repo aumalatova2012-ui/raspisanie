@@ -62,6 +62,7 @@
   .hero .meta { font-size: 16px; }
   .countdown { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 8px; letter-spacing: -.01em; }
   .caption { font-size: 14px; color: var(--muted); }
+  .countdown.idle { font-size: 28px; color: var(--muted); }
   .nextcard .ttl { font-size: 19px; }
   .mini { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; border-radius: 12px; }
   .mini .tm { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 46px; }
@@ -278,6 +279,40 @@ function tutorFor(b) {
   if (!b || !b.link || !SCHEDULE || !Array.isArray(SCHEDULE.tutors)) return null;
   return SCHEDULE.tutors.find(t => t.key === b.link) || null;
 }
+// Момент времени (мс) для дня и минуты по Москве
+function msOf(day, min) { return day * 86400000 + (min - MSK_OFFSET_MIN) * 60000; }
+
+/* ---- Дорога и еда: отсчёт по кнопке «Начать» ---- */
+const MANUAL_TYPES = ['travel', 'meal'];
+const LS_TIMERS = 'raspisanie.timers';
+function isManual(b) { return !!b && !b.synthetic && MANUAL_TYPES.includes(b.type); }
+function timerKey(b) { return dayKey(b.day) + '|' + b.start + '|' + b.title; }
+function readTimers() { return readLS(LS_TIMERS) || {}; }
+function getTimer(b) { const d = readTimers()[dayKey(b.day)]; return d ? d[timerKey(b)] || null : null; }
+function timerEnd(b) { const tm = getTimer(b); return tm ? tm.startedAt + (b.e - b.s) * 60000 : null; }
+// idle — ещё не начат, running — идёт отсчёт, done — закончен; null — блок не ручной
+function timerState(b) {
+  if (!isManual(b)) return null;
+  const tm = getTimer(b);
+  if (!tm) return 'idle';
+  return (tm.endedAt || nowMs() >= timerEnd(b)) ? 'done' : 'running';
+}
+function setTimer(key, patch) {
+  const all = readTimers(), dk = key.split('|')[0];
+  // Храним только сегодня и вчера, чтобы память не росла
+  for (const k of Object.keys(all)) if (keyToDay(k) < keyToDay(dk) - 1) delete all[k];
+  all[dk] = all[dk] || {};
+  all[dk][key] = Object.assign(all[dk][key] || {}, patch);
+  try { localStorage.setItem(LS_TIMERS, JSON.stringify(all)); } catch (e) {}
+}
+function startTimer(key) {
+  // Новый ручной блок закрывает предыдущий запущенный
+  const all = readTimers(), dk = key.split('|')[0];
+  for (const k of Object.keys(all[dk] || {})) if (k !== key && !all[dk][k].endedAt) setTimer(k, { endedAt: nowMs() });
+  setTimer(key, { startedAt: nowMs(), endedAt: null });
+}
+function stopTimer(key) { setTimer(key, { endedAt: nowMs() }); }
+
 // Для проверок из консоли: summary('2026-12-07', '16:40')
 function summary(key, hm) {
   const day = keyToDay(key), min = parseHM(hm), blocks = getDayBlocks(day);
@@ -369,14 +404,15 @@ function metaLine(b, withTime) {
 function kindLabel(b) { return TYPE_LABEL[b.type] || b.type || ''; }
 function cls(b) { return 'blk t-' + esc(b.type) + ((b.works && b.works.length) ? ' has-work' : ''); }
 
-function heroCard(b, caption, left) {
+function heroCard(b, caption, left, button) {
   return `<div class="${cls(b)} hero">
     <div class="kind">${esc(kindLabel(b))}</div>
     <div class="ttl">${esc(b.title)}</div>
     <div class="meta">${metaLine(b, true)}</div>
     ${worksHtml(b)}
-    <div class="countdown" id="countdown">${esc(left)}</div>
+    <div class="countdown${left === 'не начато' ? ' idle' : ''}" id="countdown">${esc(left)}</div>
     <div class="caption" id="caption">${esc(caption)}</div>
+    ${button || ''}
     ${zoomHtml(b)}
     ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
   </div>`;
@@ -387,6 +423,7 @@ function nextCard(b) {
     <div class="ttl">${esc(b.title)}</div>
     <div class="meta">${[ 'в ' + fmtHM(b.s), b.room, b.teacher].filter(Boolean).map(esc).join(' · ')}</div>
     ${worksHtml(b)}${zoomHtml(b)}
+    ${isManual(b) && timerState(b) === 'idle' ? `<button class="btn sec" data-timer-start="${esc(timerKey(b))}">▶ Начать сейчас</button>` : ''}
   </div>`;
 }
 function miniCard(b) {
@@ -410,24 +447,46 @@ function renderNow(force) {
   const cur = getCurrent(t.day, t.min, blocks);
   const nxt = getNext(t.day, t.min, blocks);
 
-  let hero = null, mode = '', caption = '', target = 0, heroBlocks = blocks;
-  if (cur && !cur.synthetic) {
-    hero = cur; mode = 'current'; target = cur.e * 60; caption = 'до конца, в ' + fmtHM(cur.e);
-  } else if (nxt) {
-    hero = nxt; mode = 'upcoming'; target = nxt.s * 60;
-    caption = (cur ? cur.title + ' · ' : '') + 'начнётся в ' + fmtHM(nxt.s);
+  const now = nowMs();
+  let hero = null, mode = '', caption = '', targetMs = null, heroBlocks = blocks, heroButton = '';
+  // 1. Запущенный вручную таймер дороги или еды важнее расписания
+  const running = blocks.find(b => timerState(b) === 'running');
+  // Ручной блок, который по расписанию уже идёт, но ещё не начат и не закрыт
+  const curManual = cur && isManual(cur) ? timerState(cur) : null;
+
+  if (running) {
+    const tm = getTimer(running);
+    hero = running; mode = 'current'; targetMs = timerEnd(running);
+    caption = 'начато в ' + fmtHM(moscow(tm.startedAt).min) + ', закончится примерно в ' + fmtHM(moscow(targetMs).min);
+    heroButton = `<button class="btn sec" data-timer-stop="${esc(timerKey(running))}">■ Закончить</button>`;
+  } else if (cur && !cur.synthetic && !(curManual === 'done')) {
+    hero = cur; mode = 'current';
+    if (curManual === 'idle') {
+      caption = 'По плану ' + fmtRange(cur) + '. Отсчёт пойдёт, когда нажмёшь «Начать».';
+      heroButton = `<button class="btn" data-timer-start="${esc(timerKey(cur))}">▶ Начать: ${esc(cur.title)}</button>`;
+    } else {
+      targetMs = msOf(t.day, cur.e); caption = 'до конца, в ' + fmtHM(cur.e);
+    }
   } else {
-    const ns = nextStudyDay(t.day);
-    if (ns) {
-      hero = ns.block; mode = 'nextday'; heroBlocks = getDayBlocks(ns.day);
-      target = (ns.day - t.day) * 86400 + ns.block.s * 60;
-      caption = 'Уроки на сегодня всё. Следующий учебный день: ' + dayTitle(ns.day) + ', начало в ' + fmtHM(ns.block.s);
+    // Следующий блок, пропуская уже пройденные вручную
+    const after = blocks.find(b => !b.synthetic && b.s > t.min && timerState(b) !== 'done');
+    if (after) {
+      hero = after; mode = 'upcoming'; targetMs = msOf(t.day, after.s);
+      caption = (cur && cur.synthetic ? cur.title + ' · ' : '') + 'начнётся в ' + fmtHM(after.s);
+    } else {
+      const ns = nextStudyDay(t.day);
+      if (ns) {
+        hero = ns.block; mode = 'nextday'; heroBlocks = getDayBlocks(ns.day);
+        targetMs = msOf(ns.day, ns.block.s);
+        caption = 'Уроки на сегодня всё. Следующий учебный день: ' + dayTitle(ns.day) + ', начало в ' + fmtHM(ns.block.s);
+      }
     }
   }
-  const sig = [t.day, t.min, hero ? hero.s + hero.title : '', mode].join('|');
+  const leftText = targetMs === null ? 'не начато' : fmtLeft(Math.round((targetMs - now) / 1000));
+  const sig = [t.day, t.min, hero ? hero.s + hero.title : '', mode, JSON.stringify(readTimers()[dayKey(t.day)] || {})].join('|');
   if (!force && sig === ui.nowSig) {
     // Обновляем только таймер, чтобы не дёргать страницу
-    const cd = $('#countdown'); if (cd) cd.textContent = fmtLeft(target - t.sec);
+    const cd = $('#countdown'); if (cd) cd.textContent = leftText;
     return;
   }
   ui.nowSig = sig;
@@ -441,7 +500,7 @@ function renderNow(force) {
     html += `<div class="panel muted">На ближайшие три недели в расписании нет блоков.</div>`;
   } else {
     const label = mode === 'current' ? 'Сейчас' : mode === 'upcoming' ? 'Следующее' : 'Следующий учебный день';
-    html += `<h2>${label}</h2>` + heroCard(hero, caption, fmtLeft(target - t.sec));
+    html += `<h2>${label}</h2>` + heroCard(hero, caption, leftText, heroButton);
     const real = heroBlocks.filter(b => !b.synthetic);
     const idx = real.indexOf(hero);
     const after = idx >= 0 ? real.slice(idx + 1) : [];
@@ -772,6 +831,10 @@ document.querySelector('nav.tabs').addEventListener('click', e => {
   ui.tab = b.dataset.tab; ui.nowSig = ''; render(); window.scrollTo(0, 0);
 });
 $('#view').addEventListener('click', e => {
+  const st = e.target.closest('[data-timer-start]');
+  if (st) { startTimer(st.dataset.timerStart); ui.nowSig = ''; render(); return; }
+  const sp = e.target.closest('[data-timer-stop]');
+  if (sp) { stopTimer(sp.dataset.timerStop); ui.nowSig = ''; render(); return; }
   const c = e.target.closest('.chip[data-off]'); if (!c) return;
   ui.dayOffset = +c.dataset.off; renderDay();
 });
